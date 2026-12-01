@@ -35,7 +35,7 @@ struct MemGroup: Equatable {
 struct MemProcess {
     let pid: Int
     let name: String
-    let mem: UInt64  // RSS in bytes
+    let mem: UInt64  // phys_footprint in bytes（含压缩和换出的部分）
 }
 
 class MemoryMonitor {

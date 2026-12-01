@@ -90,26 +90,19 @@ final class ProcessLister {
         return Array(cachedResults.prefix(limit))
     }
 
-    /// 按 RSS 降序返回 top N 进程。无状态（不需要像 CPU 那样的前后采样）。
+    /// 按 phys_footprint 降序返回 top N 进程（活动监视器「内存」列的口径）。无状态。
+    ///
+    /// 不用 RSS：被压缩或换出的内存不计入 RSS，内存吃紧时真正的大户在 RSS 排行里反而垫底，
+    /// 菜单排行会和内存告警点名的大户对不上。读不到 footprint 的进程（其他用户的）跳过。
     /// kernel_task / NetSpeed 自动跳过（与原 ps 版本行为一致）。
     func topMemoryProcesses(limit: Int) -> [MemProcess] {
-        let pids = listAllPIDs()
         var results: [MemProcess] = []
-
-        for pid in pids {
-            guard pid > 0 else { continue }
-
-            var info = proc_taskinfo()
-            let infoSize = Int32(MemoryLayout<proc_taskinfo>.size)
-            let rc = proc_pidinfo(pid, Self.PROC_PIDTASKINFO, 0, &info, infoSize)
-            guard rc == infoSize else { continue }
-
+        for pid in listAllPIDs() {
+            guard pid > 0, let bytes = physFootprint(pid: pid) else { continue }
             let name = processName(pid: pid)
             if name == "kernel_task" || name == "NetSpeed" { continue }
-
-            results.append(MemProcess(pid: Int(pid), name: name, mem: info.pti_resident_size))
+            results.append(MemProcess(pid: Int(pid), name: name, mem: bytes))
         }
-
         return Array(results.sorted { $0.mem > $1.mem }.prefix(limit))
     }
 
