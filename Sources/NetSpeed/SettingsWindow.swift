@@ -176,8 +176,9 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     LabeledContent(L10n.settingsSwapThreshold) {
                         HStack {
-                            Slider(value: $model.swapGB, in: Preferences.swapAlertGBRange, step: 1)
-                            Text("\(Int(model.swapGB)) GB")
+                            // 不给 step：64 档刻度线会挤成一条黑带；取整交给 Preferences 的钳制。
+                            Slider(value: $model.swapGB, in: Preferences.swapAlertGBRange)
+                            Text("\(Int(model.swapGB.rounded())) GB")
                                 .monospacedDigit()
                                 .frame(width: 48, alignment: .trailing)
                         }
