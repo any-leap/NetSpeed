@@ -52,6 +52,7 @@ final class SettingsModel: ObservableObject {
 
     @Published var threshold: Double = 0 { didSet { if !loading { prefs.cpuThreshold = threshold } } }
     @Published var sustained: Int = 0 { didSet { if !loading { prefs.sustainedSeconds = sustained } } }
+    @Published var swapGB: Double = 0 { didSet { if !loading { prefs.swapAlertGB = swapGB } } }
     // 多行列表是草稿，离开输入框 / 关窗 / 退出时才提交：逐字保存的话，打到一半的
     // 「ssh」会被当成关注进程触发「未运行」通知，「https://www.ba」会被拿去测速。
     @Published var ignoredText = ""
@@ -73,6 +74,7 @@ final class SettingsModel: ObservableObject {
         defer { loading = false }
         threshold = prefs.cpuThreshold
         sustained = prefs.sustainedSeconds
+        swapGB = prefs.swapAlertGB
         ignoredText = prefs.ignoredProcesses.joined(separator: "\n")
         watchedText = prefs.watchedProcesses.joined(separator: "\n")
         cnText = prefs.latencyTargetsCN.joined(separator: "\n")
@@ -168,6 +170,20 @@ struct SettingsView: View {
                 listEditor(L10n.settingsIgnored, text: $model.ignoredText, field: .ignored, help: L10n.settingsIgnoredHelp)
             } header: {
                 Text(L10n.settingsCPUSection)
+            }
+
+            Section(L10n.settingsMemorySection) {
+                VStack(alignment: .leading, spacing: 6) {
+                    LabeledContent(L10n.settingsSwapThreshold) {
+                        HStack {
+                            Slider(value: $model.swapGB, in: Preferences.swapAlertGBRange, step: 1)
+                            Text("\(Int(model.swapGB)) GB")
+                                .monospacedDigit()
+                                .frame(width: 48, alignment: .trailing)
+                        }
+                    }
+                    Text(L10n.settingsSwapHelp).font(.caption).foregroundStyle(.secondary)
+                }
             }
 
             Section(L10n.settingsWatchedSection) {

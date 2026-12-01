@@ -6,6 +6,7 @@ final class MemorySection: MenuSection {
     private weak var headerItem: NSMenuItem?
     private weak var barItem: NSMenuItem?
     private weak var detailItem: NSMenuItem?
+    private weak var swapItem: NSMenuItem?
     private var procItems: [NSMenuItem] = []
 
     init(memMonitor: MemoryMonitor, actions: MenuActions) {
@@ -30,6 +31,12 @@ final class MemorySection: MenuSection {
         d.isEnabled = false
         menu.addItem(d)
         detailItem = d
+
+        // 常驻一行，不是条件显示，所以不用进 structureSignature。
+        let s = NSMenuItem()
+        s.isEnabled = false
+        menu.addItem(s)
+        swapItem = s
 
         procItems = []
         for _ in memMonitor.topProcesses {
@@ -77,6 +84,16 @@ final class MemorySection: MenuSection {
         let detailStr = "  \(L10n.app): \(appMem)  \(L10n.wired): \(wiredMem)  \(L10n.compressed): \(compMem)"
         detailItem?.attributedTitle = NSAttributedString(string: detailStr, attributes: [
             .font: memDetailFont, .foregroundColor: NSColor.secondaryLabelColor,
+        ])
+
+        // swap 越过告警阈值或内核压力非正常时标色，和通知用同一个阈值。
+        let swapOver = mem.swapUsed >= Preferences.shared.swapAlertBytes
+        let swapColor: NSColor = (swapOver || mem.pressureLevel == .critical) ? .systemRed
+            : (mem.pressureLevel == .warning ? .systemOrange : .secondaryLabelColor)
+        let swapStr = "  \(L10n.swap): \(MemoryMonitor.formatBytes(mem.swapUsed)) / \(MemoryMonitor.formatBytes(mem.swapTotal))"
+            + "  \(L10n.memoryPressure): \(L10n.pressureName(mem.pressureLevel))"
+        swapItem?.attributedTitle = NSAttributedString(string: swapStr, attributes: [
+            .font: memDetailFont, .foregroundColor: swapColor,
         ])
 
         let procs = memMonitor.topProcesses

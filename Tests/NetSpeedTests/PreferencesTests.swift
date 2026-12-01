@@ -83,6 +83,26 @@ final class PreferencesTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: Preferences.Key.openVPNConfigPath))
     }
 
+    func testSwapAlertDefaultScalesWithPhysicalMemory() {
+        let gb: UInt64 = 1_073_741_824
+        XCTAssertEqual(Preferences.defaultSwapAlertGB(physicalBytes: 24 * gb), 12)
+        XCTAssertEqual(Preferences.defaultSwapAlertGB(physicalBytes: 64 * gb), 32)
+        // 小内存机器不低于 4GB：几个 GB 的 swap 是常态
+        XCTAssertEqual(Preferences.defaultSwapAlertGB(physicalBytes: 4 * gb), 4)
+        XCTAssertEqual(Preferences.defaultSwapAlertGB(physicalBytes: 512 * gb), 64)
+    }
+
+    func testSwapAlertIsClampedAndReset() {
+        prefs.swapAlertGB = 0
+        XCTAssertEqual(prefs.swapAlertGB, 1)
+        prefs.swapAlertGB = 999
+        XCTAssertEqual(prefs.swapAlertGB, 64)
+        prefs.swapAlertGB = 3
+        XCTAssertEqual(prefs.swapAlertBytes, 3 * 1_073_741_824)
+        prefs.resetMonitoringDefaults()
+        XCTAssertEqual(prefs.swapAlertGB, Preferences.defaultSwapAlertGB)
+    }
+
     func testWritesPostChangeNotification() {
         let exp = expectation(forNotification: Preferences.didChange, object: prefs)
         prefs.watchedProcesses = ["x"]

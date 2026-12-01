@@ -11,6 +11,7 @@ final class Preferences {
         static let sustainedSeconds = "cpuSustainedSeconds"
         static let ignoredProcesses = "cpuIgnoredProcesses"
         static let watchedProcesses = "watchedProcesses"
+        static let swapAlertGB = "swapAlertThresholdGB"
         static let latencyTargetsCN = "latencyTargetsMainland"
         static let latencyTargetsIntl = "latencyTargetsOverseas"
         // 这两个 key 是 VPNController 原有的，名字不能改。
@@ -29,6 +30,16 @@ final class Preferences {
         "Spotlight", "mds", "mds_stores", "mdworker", "NetSpeed",
     ]
     static let defaultWatchedProcesses = ["bird"]
+    /// 下限 1GB：够低，方便把阈值调到当前用量以下来验证告警。
+    static let swapAlertGBRange: ClosedRange<Double> = 1...64
+    /// 默认取物理内存的一半：swap 用到这个量级时，被换出的内存已经多到切换应用会明显卡顿；
+    /// 平时几个 GB 的 swap 是常态，不该报。
+    static var defaultSwapAlertGB: Double {
+        defaultSwapAlertGB(physicalBytes: ProcessInfo.processInfo.physicalMemory)
+    }
+    static func defaultSwapAlertGB(physicalBytes: UInt64) -> Double {
+        clampSwapAlertGB(max(4, Double(physicalBytes) / 1_073_741_824 / 2))
+    }
     static let defaultLatencyTargetsCN = [
         "https://www.baidu.com/favicon.ico",
         "https://www.taobao.com/favicon.ico",
@@ -77,6 +88,19 @@ final class Preferences {
         set { write(Self.normalizeList(newValue), Key.watchedProcesses) }
     }
 
+    // MARK: - 内存告警
+
+    /// swap 已用量达到多少 GB 开始告警。
+    var swapAlertGB: Double {
+        get {
+            guard defaults.object(forKey: Key.swapAlertGB) != nil else { return Self.defaultSwapAlertGB }
+            return Self.clampSwapAlertGB(defaults.double(forKey: Key.swapAlertGB))
+        }
+        set { write(Self.clampSwapAlertGB(newValue), Key.swapAlertGB) }
+    }
+
+    var swapAlertBytes: UInt64 { UInt64(swapAlertGB * 1_073_741_824) }
+
     // MARK: - 延迟测速
 
     var latencyTargetsCN: [String] {
@@ -106,10 +130,10 @@ final class Preferences {
         }
     }
 
-    /// 恢复 CPU 和延迟设置的默认值。OpenVPN 路径是用户选的文件，不在此列。
+    /// 恢复 CPU、内存告警和延迟设置的默认值。OpenVPN 路径是用户选的文件，不在此列。
     func resetMonitoringDefaults() {
         for key in [Key.cpuThreshold, Key.sustainedSeconds, Key.ignoredProcesses,
-                    Key.watchedProcesses, Key.latencyTargetsCN, Key.latencyTargetsIntl] {
+                    Key.watchedProcesses, Key.swapAlertGB, Key.latencyTargetsCN, Key.latencyTargetsIntl] {
             defaults.removeObject(forKey: key)
         }
         notify()
@@ -143,6 +167,10 @@ final class Preferences {
 
     static func clampThreshold(_ v: Double) -> Double {
         min(max(v.rounded(), cpuThresholdRange.lowerBound), cpuThresholdRange.upperBound)
+    }
+
+    static func clampSwapAlertGB(_ v: Double) -> Double {
+        min(max(v.rounded(), swapAlertGBRange.lowerBound), swapAlertGBRange.upperBound)
     }
 
     static func clampSustained(_ v: Int) -> Int {

@@ -102,7 +102,8 @@ class CPUMonitor {
         }
     }
 
-    private func addAlert(_ message: String) {
+    /// 内存告警（MemoryGuard）也写进这同一个「最近告警」列表。
+    func addAlert(_ message: String) {
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm:ss"
         let record = AlertRecord(time: formatter.string(from: Date()), message: message)

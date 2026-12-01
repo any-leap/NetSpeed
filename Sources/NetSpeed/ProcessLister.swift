@@ -113,6 +113,36 @@ final class ProcessLister {
         return Array(results.sorted { $0.mem > $1.mem }.prefix(limit))
     }
 
+    /// 按进程名合并后的 footprint 排行，供内存告警点名大户。
+    ///
+    /// 用 phys_footprint 而不是 RSS：被压缩或换出到 swap 的内存不计入 RSS，而 swap 吃满时
+    /// 真正的大户恰恰是这类进程（十几个各占 2–3GB 的 tsserver，RSS 只有几 MB，RSS 排行里根本看不到）。
+    /// 按名字合并是因为这种情况往往是同一个程序的很多个实例，单看任何一个都不起眼。
+    /// 读不到的进程（其他用户的）直接跳过，不当成 0 计入。
+    func topFootprintGroups(limit: Int) -> [MemGroup] {
+        var samples: [(name: String, bytes: UInt64)] = []
+        for pid in listAllPIDs() {
+            guard pid > 0, let bytes = physFootprint(pid: pid) else { continue }
+            let name = processName(pid: pid)
+            if name == "kernel_task" { continue }
+            samples.append((name, bytes))
+        }
+        return Self.groupByName(samples, limit: limit)
+    }
+
+    static func groupByName(_ samples: [(name: String, bytes: UInt64)], limit: Int) -> [MemGroup] {
+        var totals: [String: (count: Int, bytes: UInt64)] = [:]
+        for s in samples {
+            let cur = totals[s.name] ?? (0, 0)
+            totals[s.name] = (cur.count + 1, cur.bytes + s.bytes)
+        }
+        return totals
+            .map { MemGroup(name: $0.key, count: $0.value.count, bytes: $0.value.bytes) }
+            .sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.name < $1.name }
+            .prefix(limit)
+            .map { $0 }
+    }
+
     /// 遍历所有 PID 按名匹配。替代 `pgrep -x <name>`。
     func isProcessRunning(name: String) -> Bool {
         let pids = listAllPIDs()
@@ -136,6 +166,17 @@ final class ProcessLister {
 
         let actualCount = Int(bytesWritten) / MemoryLayout<pid_t>.stride
         return Array(pids.prefix(actualCount))
+    }
+
+    /// 进程的 phys_footprint（活动监视器「内存」列的口径，含压缩和换出的部分）。无权限读时返回 nil。
+    private func physFootprint(pid: pid_t) -> UInt64? {
+        var info = rusage_info_v2()
+        let rc = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
+                proc_pid_rusage(pid, RUSAGE_INFO_V2, $0)
+            }
+        }
+        return rc == 0 ? info.ri_phys_footprint : nil
     }
 
     /// 先 proc_pidpath 取完整路径的 basename（更准）；失败用 proc_name 短名（16 字符）兜底。

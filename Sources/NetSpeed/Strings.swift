@@ -104,6 +104,29 @@ extension L10n {
     static func seconds(_ n: Int) -> String { isChinese ? "\(n) 秒" : "\(n)s" }
     static var settingsIgnored: String { isChinese ? "忽略的进程" : "Ignored processes" }
     static var settingsIgnoredHelp: String { isChinese ? "每行一个进程名，这些进程不做 CPU 告警。" : "One process name per line; never flagged for CPU." }
+    // 内存告警
+    static var swap: String { isChinese ? "交换" : "Swap" }
+    static var memoryPressure: String { isChinese ? "压力" : "Pressure" }
+    static func pressureName(_ level: MemoryPressureLevel) -> String {
+        switch level {
+        case .normal: return pressure_normal
+        case .warning: return pressure_warning
+        case .critical: return pressure_critical
+        }
+    }
+    static var listSeparator: String { isChinese ? "、" : ", " }
+    static func memoryGroup(_ g: MemGroup) -> String {
+        let size = MemoryMonitor.formatBytes(g.bytes)
+        return g.count > 1 ? "\(g.name) ×\(g.count) \(size)" : "\(g.name) \(size)"
+    }
+    static func swapAlertTitle(_ swap: String) -> String { isChinese ? "内存吃紧：交换已用 \(swap)" : "Memory tight: \(swap) swap in use" }
+    static var pressureAlertTitle: String { isChinese ? "内存压力：危险" : "Memory pressure: critical" }
+    static func swapAlertMessage(_ hogs: String) -> String { isChinese ? "占用最多：\(hogs)" : "Top users: \(hogs)" }
+    static func swapAlertNoHogs(_ swap: String) -> String { isChinese ? "交换已用 \(swap)，系统可能变卡。" : "\(swap) of swap in use; the system may feel slow." }
+    static var settingsMemorySection: String { isChinese ? "内存告警" : "Memory Alerts" }
+    static var settingsSwapThreshold: String { isChinese ? "交换用量阈值" : "Swap usage threshold" }
+    static var settingsSwapHelp: String { isChinese ? "交换（swap）已用量持续 1 分钟超过此值即通知，并列出占用最多的程序；内核内存压力到「危险」时同样通知。未缓解时每 30 分钟再提醒一次。" : "Notifies when swap in use stays above this for 1 minute, naming the biggest users; also when kernel memory pressure turns critical. Repeats every 30 minutes until it eases." }
+
     static var settingsWatchedSection: String { isChinese ? "关注进程" : "Watched Processes" }
     static var settingsWatchedHelp: String { isChinese ? "每行一个进程名。进程消失时发通知，并在菜单顶部显示存活状态。留空则不关注。" : "One process name per line. Notifies when one disappears and shows its status at the top of the menu. Leave empty to disable." }
     static var settingsLatencySection: String { isChinese ? "延迟测速地址" : "Latency Targets" }
@@ -121,6 +144,6 @@ extension L10n {
     static var settingsDefaultSuffix: String { isChinese ? "（默认）" : " (default)" }
     static var settingsMissingFile: String { isChinese ? "文件不存在" : "File not found" }
     static var settingsReset: String { isChinese ? "恢复默认" : "Restore Defaults" }
-    static var settingsResetHelp: String { isChinese ? "恢复 CPU 告警、关注进程和测速地址的默认值（不动 OpenVPN）。" : "Restores CPU, watched-process and latency defaults (OpenVPN untouched)." }
+    static var settingsResetHelp: String { isChinese ? "恢复 CPU 告警、内存告警、关注进程和测速地址的默认值（不动 OpenVPN）。" : "Restores CPU, memory, watched-process and latency defaults (OpenVPN untouched)." }
     static var settingsLiveNote: String { isChinese ? "数值即时生效；列表在离开输入框或关窗时保存。" : "Values apply immediately; lists save when you leave the box or close the window." }
 }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add **memory alerts**: a notification when swap in use stays above a threshold for one minute (default: half of physical RAM, adjustable in Settings), or when kernel memory pressure turns critical. The notification names the biggest memory users, merged by program name and measured by footprint, so many instances of one program that have been swapped out are no longer hidden. It repeats every 30 minutes until swap eases.
+- Show swap usage and kernel memory pressure in the Memory section of the menu.
 - Add a separate **Keep Running with Lid Closed** menu switch. It requires macOS administrator authorization and disables system sleep globally for up to two hours. The session restores sleep when stopped, when NetSpeed exits, or when battery power falls to 20%.
 - Add **Restore System Sleep** for settings left behind after an interrupted session. Sudden power loss or forcibly killing the privileged watchdog may require this recovery action after restart.
 - Clarify that the existing caffeine switch prevents idle sleep only; it does not prevent sleep when the lid closes.
