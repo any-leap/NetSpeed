@@ -16,9 +16,9 @@ final class PreferencesTests: XCTestCase {
         defaults.removePersistentDomain(forName: suiteName)
     }
 
-    func testDefaultsMatchFormerHardcodedValues() {
+    func testDefaults() {
         XCTAssertEqual(prefs.cpuThreshold, 50)
-        XCTAssertEqual(prefs.sustainedSeconds, 30)
+        XCTAssertEqual(prefs.sustainedSeconds, 300)
         XCTAssertEqual(prefs.watchedProcesses, ["bird"])
         XCTAssertTrue(prefs.ignoredProcesses.contains("WindowServer"))
         XCTAssertEqual(prefs.latencyTargetsCN.count, 3)

@@ -123,9 +123,17 @@ extension L10n {
     static var pressureAlertTitle: String { isChinese ? "内存压力：危险" : "Memory pressure: critical" }
     static func swapAlertMessage(_ hogs: String) -> String { isChinese ? "占用最多：\(hogs)" : "Top users: \(hogs)" }
     static func swapAlertNoHogs(_ swap: String) -> String { isChinese ? "交换已用 \(swap)，系统可能变卡。" : "\(swap) of swap in use; the system may feel slow." }
+    static func processAlertTitle(_ name: String, _ size: String) -> String { isChinese ? "\(name) 占用内存 \(size)" : "\(name) is using \(size) of memory" }
+    static func processAlertMessage(_ physical: String, swap: String) -> String { isChinese ? "已超过本机物理内存 \(physical)，交换已用 \(swap)。" : "More than this Mac's \(physical) of physical memory; \(swap) of swap in use." }
+    static var alertQuitProcess: String { isChinese ? "结束进程" : "Quit" }
+    static var alertForceQuit: String { isChinese ? "强制结束" : "Force Quit" }
+    static var alertQuitting: String { isChinese ? "正在结束…" : "Quitting…" }
+    static var alertEnded: String { isChinese ? "已结束" : "Ended" }
+    static var alertDenied: String { isChinese ? "无权限结束" : "Not permitted" }
+    static var alertDismiss: String { isChinese ? "关闭" : "Dismiss" }
     static var settingsMemorySection: String { isChinese ? "内存告警" : "Memory Alerts" }
     static var settingsSwapThreshold: String { isChinese ? "交换用量阈值" : "Swap usage threshold" }
-    static var settingsSwapHelp: String { isChinese ? "交换（swap）已用量持续 1 分钟超过此值即通知，并列出占用最多的程序；内核内存压力到「危险」时同样通知。未缓解时每 30 分钟再提醒一次。" : "Notifies when swap in use stays above this for 1 minute, naming the biggest users; also when kernel memory pressure turns critical. Repeats every 30 minutes until it eases." }
+    static var settingsSwapHelp: String { isChinese ? "交换（swap）已用量持续 1 分钟超过此值即弹窗，列出占用最多的程序并可直接结束；内核内存压力到「危险」，或单个进程占用超过物理内存时同样弹窗。未缓解时每 30 分钟再提醒一次。" : "Shows an alert window when swap in use stays above this for 1 minute, listing the biggest users with a Quit button; also when kernel memory pressure turns critical or a single process exceeds physical memory. Repeats every 30 minutes until it eases." }
 
     static var settingsWatchedSection: String { isChinese ? "关注进程" : "Watched Processes" }
     static var settingsWatchedHelp: String { isChinese ? "每行一个进程名。进程消失时发通知，并在菜单顶部显示存活状态。留空则不关注。" : "One process name per line. Notifies when one disappears and shows its status at the top of the menu. Leave empty to disable." }

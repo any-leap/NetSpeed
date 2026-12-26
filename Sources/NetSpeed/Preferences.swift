@@ -1,7 +1,6 @@
 import Foundation
 
-/// 用户可调的设置，存在 UserDefaults。默认值就是以前写死在代码里的值，
-/// 没打开过设置窗口的用户行为不变。写入后发 `didChange`，监视器据此即时生效。
+/// 用户可调的设置，存在 UserDefaults。写入后发 `didChange`，监视器据此即时生效。
 final class Preferences {
     static let shared = Preferences()
     static let didChange = Notification.Name("NetSpeedPreferencesDidChange")
@@ -21,7 +20,8 @@ final class Preferences {
 
     static let defaultCPUThreshold: Double = 50
     static let cpuThresholdRange: ClosedRange<Double> = 10...400
-    static let defaultSustainedSeconds = 30
+    /// 5 分钟：编译、跑脚本动辄占满几个核一两分钟，30 秒就报会一直响，把真正要紧的内存告警淹没。
+    static let defaultSustainedSeconds = 300
     /// CPU 守卫每 10 秒采样一次，持续时间只能是 10 的倍数且至少 10。
     static let sustainedSecondsRange: ClosedRange<Int> = 10...600
     static let sustainedSecondsStep = 10

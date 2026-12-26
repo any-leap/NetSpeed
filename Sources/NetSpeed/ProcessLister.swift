@@ -96,33 +96,31 @@ final class ProcessLister {
     /// 菜单排行会和内存告警点名的大户对不上。读不到 footprint 的进程（其他用户的）跳过。
     /// kernel_task / NetSpeed 自动跳过（与原 ps 版本行为一致）。
     func topMemoryProcesses(limit: Int) -> [MemProcess] {
+        Array(memoryProcesses().prefix(limit))
+    }
+
+    /// 全部可读进程，按 phys_footprint 降序。
+    func memoryProcesses() -> [MemProcess] {
         var results: [MemProcess] = []
         for pid in listAllPIDs() {
-            guard pid > 0, let bytes = physFootprint(pid: pid) else { continue }
+            guard pid > 0, let usage = Self.memoryUsage(pid: pid) else { continue }
             let name = processName(pid: pid)
             if name == "kernel_task" || name == "NetSpeed" { continue }
-            results.append(MemProcess(pid: Int(pid), name: name, mem: bytes))
+            results.append(MemProcess(identity: ProcessIdentity(pid: Int(pid), startTime: usage.startTime),
+                                      name: name, mem: usage.footprint))
         }
-        return Array(results.sorted { $0.mem > $1.mem }.prefix(limit))
+        return results.sorted { $0.mem > $1.mem }
+    }
+
+    /// 这个进程（而不是复用了同一 PID 的另一个进程）是否还在。
+    static func isAlive(_ identity: ProcessIdentity) -> Bool {
+        memoryUsage(pid: pid_t(identity.pid))?.startTime == identity.startTime
     }
 
     /// 按进程名合并后的 footprint 排行，供内存告警点名大户。
     ///
-    /// 用 phys_footprint 而不是 RSS：被压缩或换出到 swap 的内存不计入 RSS，而 swap 吃满时
-    /// 真正的大户恰恰是这类进程（十几个各占 2–3GB 的 tsserver，RSS 只有几 MB，RSS 排行里根本看不到）。
-    /// 按名字合并是因为这种情况往往是同一个程序的很多个实例，单看任何一个都不起眼。
-    /// 读不到的进程（其他用户的）直接跳过，不当成 0 计入。
-    func topFootprintGroups(limit: Int) -> [MemGroup] {
-        var samples: [(name: String, bytes: UInt64)] = []
-        for pid in listAllPIDs() {
-            guard pid > 0, let bytes = physFootprint(pid: pid) else { continue }
-            let name = processName(pid: pid)
-            if name == "kernel_task" { continue }
-            samples.append((name, bytes))
-        }
-        return Self.groupByName(samples, limit: limit)
-    }
-
+    /// 按名字合并是因为内存吃满往往是同一个程序的很多个实例（十几个各占 2–3GB 的 tsserver），
+    /// 单看任何一个都不起眼。
     static func groupByName(_ samples: [(name: String, bytes: UInt64)], limit: Int) -> [MemGroup] {
         var totals: [String: (count: Int, bytes: UInt64)] = [:]
         for s in samples {
@@ -161,15 +159,16 @@ final class ProcessLister {
         return Array(pids.prefix(actualCount))
     }
 
-    /// 进程的 phys_footprint（活动监视器「内存」列的口径，含压缩和换出的部分）。无权限读时返回 nil。
-    private func physFootprint(pid: pid_t) -> UInt64? {
+    /// 进程的 phys_footprint（活动监视器「内存」列的口径，含压缩和换出的部分）和启动时刻。
+    /// 无权限读或进程不存在时返回 nil。
+    private static func memoryUsage(pid: pid_t) -> (footprint: UInt64, startTime: UInt64)? {
         var info = rusage_info_v2()
         let rc = withUnsafeMutablePointer(to: &info) {
             $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
                 proc_pid_rusage(pid, RUSAGE_INFO_V2, $0)
             }
         }
-        return rc == 0 ? info.ri_phys_footprint : nil
+        return rc == 0 ? (info.ri_phys_footprint, info.ri_proc_start_abstime) : nil
     }
 
     /// 先 proc_pidpath 取完整路径的 basename（更准）；失败用 proc_name 短名（16 字符）兜底。

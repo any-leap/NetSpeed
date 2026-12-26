@@ -6,7 +6,8 @@ class StatusBarController: NSObject, NSMenuDelegate {
     private var cpuMonitor: CPUMonitor
     private var trafficMonitor: TrafficMonitor
     private var memMonitor: MemoryMonitor
-    private var memoryGuard: MemoryGuard!
+    private let memoryGuard = MemoryGuard()
+    private let memoryAlertPanel = MemoryAlertPanelController()
     private var vpnMonitor: VPNMonitor
     private var latencyMonitorCN: LatencyMonitor
     private var latencyMonitorIntl: LatencyMonitor
@@ -145,8 +146,11 @@ class StatusBarController: NSObject, NSMenuDelegate {
             }
         }
 
-        memoryGuard = MemoryGuard(notifier: notifier)
-        memoryGuard.onAlert = { [weak self] message in self?.cpuMonitor.addAlert(message) }
+        memoryGuard.onAlert = { [weak self] alert in
+            self?.cpuMonitor.addAlert("\(alert.title) · \(alert.message)")
+            self?.memoryAlertPanel.show(alert)
+        }
+        memoryGuard.onScan = { [weak self] processes in self?.memoryAlertPanel.refresh(processes) }
 
         // CPUGuard + 内存告警 check every 10 seconds
         guardTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in

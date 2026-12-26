@@ -32,8 +32,15 @@ struct MemGroup: Equatable {
     let bytes: UInt64
 }
 
-struct MemProcess {
+/// PID 会被系统复用，单凭 PID 可能杀错进程；加上启动时刻才能唯一确定一个进程。
+struct ProcessIdentity: Hashable {
     let pid: Int
+    let startTime: UInt64  // mach absolute time
+}
+
+struct MemProcess: Equatable {
+    let identity: ProcessIdentity
+    var pid: Int { identity.pid }
     let name: String
     let mem: UInt64  // phys_footprint in bytes（含压缩和换出的部分）
 }

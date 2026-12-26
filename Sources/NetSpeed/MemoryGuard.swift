@@ -65,50 +65,105 @@ struct MemoryAlertPolicy {
     }
 }
 
-/// 每 10 秒读一次 swap 和内核压力，越线时发通知并点名占用大户。
+/// 单个进程的 footprint 达到物理内存大小就告警，一次采样即触发：这种进程必然在拖着
+/// 整机换页，等 swap 涨过阈值再报就晚了。纯逻辑，便于单测。
+struct ProcessMemoryPolicy {
+    var limitBytes: UInt64
+    var remindInterval: TimeInterval = 30 * 60
+    private var lastAlert: [ProcessIdentity: Date] = [:]
+
+    init(limitBytes: UInt64) { self.limitBytes = limitBytes }
+
+    /// 喂入一次全量扫描，返回这次该告警的进程。同一进程每 `remindInterval` 最多报一次。
+    mutating func evaluate(_ processes: [MemProcess], now: Date) -> [MemProcess] {
+        let alive = Set(processes.map(\.identity))
+        lastAlert = lastAlert.filter { alive.contains($0.key) }
+        let due = processes.filter { p in
+            guard p.mem >= limitBytes else { return false }
+            guard let last = lastAlert[p.identity] else { return true }
+            return now.timeIntervalSince(last) >= remindInterval
+        }
+        for p in due { lastAlert[p.identity] = now }
+        return due
+    }
+}
+
+struct MemoryAlert {
+    let title: String
+    let message: String
+    /// 占用最多的几个进程，按占用降序。
+    let processes: [MemProcess]
+}
+
+/// 每 10 秒读一次 swap、内核压力和各进程占用，越线时回调。
 ///
 /// 自己读 swap，不依赖 `MemoryMonitor.info`：后者只在菜单打开时刷新，平时是旧值。
 final class MemoryGuard {
     /// 采样间隔 10 秒 × 6 = 持续 60 秒才告警，滤掉编译、解压这类短时尖峰。
     static let sustainedSamples = 6
-    private static let topGroups = 3
+    private static let topCount = 3
 
     private let prefs: Preferences
-    private let notifier: NotificationHelper
+    /// 两个 policy 和 lister 只在 workQueue 上用。
     private var policy: MemoryAlertPolicy
-    /// 全进程扫描和 osascript 都放这条队列：告警恰好发生在机器换页抖动的时候，
-    /// 在主线程同步做会把菜单栏卡住。lister 也只在这条队列上用（它不是线程安全的）。
-    private let workQueue = DispatchQueue(label: "netspeed.memory-guard", qos: .utility)
+    private var processPolicy: ProcessMemoryPolicy
     private let lister = ProcessLister()
+    /// 告警恰好发生在机器换页抖动的时候，全进程扫描放主线程会把菜单栏卡住。
+    private let workQueue = DispatchQueue(label: "netspeed.memory-guard", qos: .utility)
+    /// 仅主线程读写。上一轮没跑完就跳过，免得抖动时越积越多。
+    private var checking = false
 
-    /// 告警文本回调，主线程调用。用来写进菜单的「最近告警」。
-    var onAlert: ((String) -> Void)?
+    /// 该告警时回调，主线程调用。
+    var onAlert: ((MemoryAlert) -> Void)?
+    /// 每轮扫描结果，主线程调用。告警窗口据此更新占用数字。
+    var onScan: (([MemProcess]) -> Void)?
 
-    init(prefs: Preferences = .shared, notifier: NotificationHelper = NotificationHelper()) {
+    init(prefs: Preferences = .shared,
+         processLimitBytes: UInt64 = ProcessInfo.processInfo.physicalMemory) {
         self.prefs = prefs
-        self.notifier = notifier
         self.policy = MemoryAlertPolicy(swapThresholdBytes: prefs.swapAlertBytes,
                                         sustainedSamples: Self.sustainedSamples)
+        self.processPolicy = ProcessMemoryPolicy(limitBytes: processLimitBytes)
     }
 
     /// 主线程调用。
     func check() {
+        guard !checking else { return }
+        checking = true
+        workQueue.async { [weak self] in
+            guard let self else { return }
+            let processes = self.lister.memoryProcesses()
+            let alert = self.evaluate(processes, now: Date())
+            DispatchQueue.main.async {
+                self.checking = false
+                self.onScan?(processes)
+                if let alert { self.onAlert?(alert) }
+            }
+        }
+    }
+
+    private func evaluate(_ processes: [MemProcess], now: Date) -> MemoryAlert? {
         // 阈值每次现读，设置窗口改了即时生效。
         policy.swapThresholdBytes = prefs.swapAlertBytes
         let swapUsed = MemoryMonitor.readSwapUsage().used
-        let pressure = MemoryMonitor.readPressureLevel()
-        guard let trigger = policy.evaluate(swapUsed: swapUsed, pressure: pressure, now: Date()) else { return }
+        let trigger = policy.evaluate(swapUsed: swapUsed, pressure: MemoryMonitor.readPressureLevel(), now: now)
+        // 两个 policy 每轮都要喂；同时触发时报更具体的那个：点名进程。
+        let oversized = processPolicy.evaluate(processes, now: now)
+        let swapStr = MemoryMonitor.formatBytes(swapUsed)
+        let top = Array(processes.prefix(Self.topCount))
 
-        workQueue.async { [weak self] in
-            guard let self else { return }
-            // 只在真要发通知时才做全进程扫描。
-            let groups = self.lister.topFootprintGroups(limit: Self.topGroups)
-            let swapStr = MemoryMonitor.formatBytes(swapUsed)
-            let hogs = groups.map(L10n.memoryGroup).joined(separator: L10n.listSeparator)
-            let title = trigger == .swap ? L10n.swapAlertTitle(swapStr) : L10n.pressureAlertTitle
-            let message = hogs.isEmpty ? L10n.swapAlertNoHogs(swapStr) : L10n.swapAlertMessage(hogs)
-            DispatchQueue.main.async { self.onAlert?("\(title) · \(hogs)") }
-            self.notifier.send(title: title, message: message)
+        if let worst = oversized.first {
+            return MemoryAlert(
+                title: L10n.processAlertTitle(worst.name, MemoryMonitor.formatBytes(worst.mem)),
+                message: L10n.processAlertMessage(MemoryMonitor.formatBytes(processPolicy.limitBytes), swap: swapStr),
+                processes: top)
         }
+        guard let trigger else { return nil }
+        let hogs = ProcessLister.groupByName(processes.map { ($0.name, $0.mem) }, limit: Self.topCount)
+            .map(L10n.memoryGroup).joined(separator: L10n.listSeparator)
+        return MemoryAlert(
+            title: trigger == .swap ? L10n.swapAlertTitle(swapStr) : L10n.pressureAlertTitle,
+            message: hogs.isEmpty ? L10n.swapAlertNoHogs(swapStr) : L10n.swapAlertMessage(hogs),
+            processes: top)
     }
 }

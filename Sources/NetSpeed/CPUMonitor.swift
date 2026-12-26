@@ -71,7 +71,8 @@ class CPUMonitor {
                     addAlert(msg)
                     sendNotification(
                         title: "CPU Guard: \(proc.name) \(String(format: "%.0f", proc.cpu))%",
-                        message: "PID \(proc.pid) sustained high CPU for \(duration)s"
+                        message: "PID \(proc.pid) sustained high CPU for \(duration)s",
+                        sound: false
                     )
                     lastAlertTime[proc.name] = Date()
                 }
@@ -115,8 +116,8 @@ class CPUMonitor {
         return lister.isProcessRunning(name: name)
     }
 
-    private func sendNotification(title: String, message: String) {
-        notifier.send(title: title, message: message)
+    private func sendNotification(title: String, message: String, sound: Bool = true) {
+        notifier.send(title: title, message: message, sound: sound)
     }
 
     // MARK: - CPU Reading
