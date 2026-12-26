@@ -93,10 +93,10 @@ See [CLAUDE.md](CLAUDE.md) for:
 ## Roadmap
 
 - [x] v0.2: dual latency charts, ops hygiene (logs, codesign, Info.plist)
-- [ ] v0.3: README overhaul + CI release pipeline (this doc)
-- [ ] v0.4: split monolithic `App.swift` into `MenuBuilder` / `VPNController` / `NotificationHelper`
-- [ ] v0.5: generalize VPN monitor — detect any `utun` interface, OpenVPN-specific controls opt-in, rename section to "Tunnel"
-- [ ] v0.6: replace `subprocess top/nettop` with native `libproc` / `host_statistics`
+- [x] v0.3: README overhaul + CI release pipeline
+- [x] v0.4: split monolithic `App.swift` into `MenuBuilder` / `VPNController` / `NotificationHelper`
+- [x] v0.5: generalize VPN monitor — detect any `utun` interface, OpenVPN-specific controls opt-in, rename section to "Tunnel"
+- [x] v0.6: replace `subprocess top/nettop` with native `libproc` / `host_statistics`
 - [ ] v1.0: Homebrew cask submission
 
 ## Contributing

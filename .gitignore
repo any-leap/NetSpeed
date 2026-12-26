@@ -1,5 +1,6 @@
 .build/
 .swiftpm/
+.serena/
 *.ovpn
 .openvpn-auth
 .DS_Store

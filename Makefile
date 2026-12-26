@@ -35,7 +35,9 @@ uninstall: stop
 
 ## Rebuild + restart in place (use this during development)
 reload: build
-	@launchctl kickstart -k gui/$(UID)/$(LABEL)
+	@launchctl bootout gui/$(UID)/$(LABEL) 2>/dev/null || true
+	@sleep 1
+	@launchctl bootstrap gui/$(UID) $(PLIST_DST)
 	@sleep 1
 	@$(MAKE) --no-print-directory status
 

@@ -5,11 +5,10 @@ final class VPNSection: MenuSection {
     private let vpnController: VPNController
     private let actions: MenuActions
 
-    // 每个 tunnel 一行 speed / 一行 total 的引用，用于 refresh 原地更新。
+    // 每个 tunnel 一行（即时速度 + 累计流量并排），用于 refresh 原地更新。
     private struct TunnelRow {
         let interfaceName: String
-        let speedItem: NSMenuItem
-        let totalItem: NSMenuItem
+        let item: NSMenuItem
     }
     private var rows: [TunnelRow] = []
 
@@ -22,8 +21,7 @@ final class VPNSection: MenuSection {
     var structureSignature: String {
         let conn = monitor.status.connected ? "TC" : "TD"
         let ifaces = monitor.status.tunnels.map(\.interfaceName).joined(separator: ",")
-        let cfg = vpnController.isOpenVPNConfigured ? "c" : "u"
-        return "\(conn)[\(ifaces)]\(cfg)"
+        return "\(conn)[\(ifaces)]\(vpnController.openVPNMenuAction)"
     }
 
     func addItems(to menu: NSMenu) -> Bool {
@@ -42,16 +40,7 @@ final class VPNSection: MenuSection {
 
             applyRows()
 
-            if vpnController.isOpenVPNConfigured {
-                let disconnectLabel = L10n.vpnDisconnectAction
-                let disconnectItem = NSMenuItem(title: disconnectLabel, action: #selector(MenuActions.toggleVPN), keyEquivalent: "")
-                disconnectItem.target = actions
-                disconnectItem.attributedTitle = NSAttributedString(string: "  \(disconnectLabel)", attributes: [
-                    .font: NSFont.systemFont(ofSize: 11),
-                    .foregroundColor: NSColor.systemRed,
-                ])
-                menu.addItem(disconnectItem)
-            }
+            addOpenVPNAction(vpnController.openVPNMenuAction, to: menu)
         } else {
             let header = "\(L10n.vpn): \(L10n.vpnDisconnected)"
             let item = NSMenuItem(title: header, action: nil, keyEquivalent: "")
@@ -62,16 +51,7 @@ final class VPNSection: MenuSection {
             ])
             menu.addItem(item)
 
-            if vpnController.isOpenVPNConfigured {
-                let connectLabel = L10n.vpnConnectAction
-                let connectItem = NSMenuItem(title: connectLabel, action: #selector(MenuActions.toggleVPN), keyEquivalent: "")
-                connectItem.target = actions
-                connectItem.attributedTitle = NSAttributedString(string: "  \(connectLabel)", attributes: [
-                    .font: NSFont.systemFont(ofSize: 11),
-                    .foregroundColor: NSColor.systemGreen,
-                ])
-                menu.addItem(connectItem)
-            }
+            addOpenVPNAction(vpnController.openVPNMenuAction, to: menu)
         }
         return true
     }
@@ -81,6 +61,29 @@ final class VPNSection: MenuSection {
     }
 
     // MARK: - helpers
+
+    private func addOpenVPNAction(_ action: OpenVPNMenuAction, to menu: NSMenu) {
+        let label: String
+        let color: NSColor
+        switch action {
+        case .none:
+            return
+        case .connect:
+            label = L10n.vpnConnectAction
+            color = .systemGreen
+        case .disconnect:
+            label = L10n.vpnDisconnectAction
+            color = .systemRed
+        }
+
+        let item = NSMenuItem(title: label, action: #selector(MenuActions.toggleVPN), keyEquivalent: "")
+        item.target = actions
+        item.attributedTitle = NSAttributedString(string: "  \(label)", attributes: [
+            .font: NSFont.systemFont(ofSize: 11),
+            .foregroundColor: color,
+        ])
+        menu.addItem(item)
+    }
 
     private func addTunnelBlock(tunnel: TunnelInfo, to menu: NSMenu) {
         if let ip = tunnel.localIP {
@@ -94,37 +97,37 @@ final class VPNSection: MenuSection {
             menu.addItem(item)
         }
 
-        let sItem = NSMenuItem()
-        sItem.isEnabled = false
-        menu.addItem(sItem)
-
-        let tItem = NSMenuItem()
-        tItem.isEnabled = false
-        menu.addItem(tItem)
+        let item = NSMenuItem()
+        item.isEnabled = false
+        menu.addItem(item)
 
         rows.append(TunnelRow(
             interfaceName: tunnel.interfaceName,
-            speedItem: sItem,
-            totalItem: tItem
+            item: item
         ))
     }
 
     private func applyRows() {
-        let speedFont = NSFont.monospacedSystemFont(ofSize: 10, weight: .regular)
+        let font = NSFont.monospacedSystemFont(ofSize: 10, weight: .regular)
         let tunnelsByName = Dictionary(uniqueKeysWithValues: monitor.status.tunnels.map { ($0.interfaceName, $0) })
 
         for row in rows {
             guard let tunnel = tunnelsByName[row.interfaceName] else { continue }
 
             let sp = "  ↓ \(VPNMonitor.formatSpeed(tunnel.speedIn))  ↑ \(VPNMonitor.formatSpeed(tunnel.speedOut))"
-            row.speedItem.attributedTitle = NSAttributedString(string: sp, attributes: [
-                .font: speedFont, .foregroundColor: NSColor.secondaryLabelColor,
-            ])
+            let tt = "↓ \(VPNMonitor.formatBytes(tunnel.bytesIn))  ↑ \(VPNMonitor.formatBytes(tunnel.bytesOut))"
 
-            let tt = "  ↓ \(VPNMonitor.formatBytes(tunnel.bytesIn))  ↑ \(VPNMonitor.formatBytes(tunnel.bytesOut))"
-            row.totalItem.attributedTitle = NSAttributedString(string: tt, attributes: [
-                .font: speedFont, .foregroundColor: NSColor.tertiaryLabelColor,
-            ])
+            let line = NSMutableAttributedString()
+            line.append(NSAttributedString(string: sp, attributes: [
+                .font: font, .foregroundColor: NSColor.secondaryLabelColor,
+            ]))
+            line.append(NSAttributedString(string: "   ·   ", attributes: [
+                .font: font, .foregroundColor: NSColor.quaternaryLabelColor,
+            ]))
+            line.append(NSAttributedString(string: tt, attributes: [
+                .font: font, .foregroundColor: NSColor.tertiaryLabelColor,
+            ]))
+            row.item.attributedTitle = line
         }
     }
 

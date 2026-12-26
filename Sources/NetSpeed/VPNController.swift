@@ -4,6 +4,7 @@ import Foundation
 final class VPNController {
     private let monitor: VPNMonitor
     private let notifier: NotificationHelper
+    private let processLister = ProcessLister()
 
     private static let vpnConfigKey = "vpnConfigPath"
     private static let vpnAuthKey = "vpnAuthPath"
@@ -19,12 +20,23 @@ final class VPNController {
 
     var isConnected: Bool { monitor.status.connected }
 
+    var isOpenVPNRunning: Bool {
+        processLister.isProcessRunning(name: "openvpn")
+    }
+
     var isOpenVPNConfigured: Bool {
         UserDefaults.standard.string(forKey: Self.vpnConfigKey) != nil
     }
 
+    var openVPNMenuAction: OpenVPNMenuAction {
+        OpenVPNMenuPolicy.action(
+            isOpenVPNConfigured: isOpenVPNConfigured,
+            isOpenVPNRunning: isOpenVPNRunning
+        )
+    }
+
     func toggle() {
-        if monitor.status.connected {
+        if isOpenVPNRunning {
             disconnect()
         } else {
             connect()

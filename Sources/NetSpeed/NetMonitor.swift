@@ -63,8 +63,9 @@ class NetMonitor: ObservableObject {
         var ptr = firstAddr
         while true {
             let name = String(cString: ptr.pointee.ifa_name)
-            // Only count physical interfaces to avoid double-counting with VPN/TUN
-            if name.hasPrefix("en") {
+            // Only count physical interfaces to avoid double-counting with VPN/TUN.
+            // awdl0 = Apple Wireless Direct Link, used by AirDrop/AirPlay/Sidecar — not an "en*" interface.
+            if name.hasPrefix("en") || name.hasPrefix("awdl") {
                 if let data = ptr.pointee.ifa_data {
                     let networkData = data.assumingMemoryBound(to: if_data.self)
                     stats.bytesIn += UInt64(networkData.pointee.ifi_ibytes)
