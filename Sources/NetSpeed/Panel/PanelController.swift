@@ -17,7 +17,6 @@ final class PanelController: NSObject, NSWindowDelegate {
                                      backing: .buffered, defer: true)
     private var outsideClickMonitor: Any?
     private var closedAt = Date.distantPast
-    private static let cornerRadius: CGFloat = 18
     private static let screenMargin: CGFloat = 8
 
     init(statusItem: NSStatusItem, model: PanelModel) {
@@ -130,7 +129,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         ])
         if #available(macOS 26.0, *) {
             let glass = NSGlassEffectView()
-            glass.cornerRadius = cornerRadius
+            glass.cornerRadius = PanelView.cornerRadius
             glass.contentView = holder
             return glass
         }
@@ -138,7 +137,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         effect.material = .popover
         effect.state = .active
         effect.wantsLayer = true
-        effect.layer?.cornerRadius = cornerRadius
+        effect.layer?.cornerRadius = PanelView.cornerRadius
         effect.layer?.cornerCurve = .continuous
         effect.layer?.masksToBounds = true
         holder.autoresizingMask = [.width, .height]

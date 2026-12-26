@@ -4,6 +4,7 @@ import SwiftUI
 /// 颜色只有两种用途：区分大陆/海外两条线路，以及提示需要处理的状态。
 struct PanelView: View {
     static let width: CGFloat = 340
+    static let cornerRadius: CGFloat = 18
     private static let footerHeight: CGFloat = 41
 
     @ObservedObject var model: PanelModel
@@ -45,6 +46,9 @@ struct PanelView: View {
         .frame(width: Self.width)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeight($0) }
         .frame(maxHeight: .infinity, alignment: .top)
+        // 玻璃会透出背后窗口的亮度：深色模式下压在白色窗口上会变成中灰，小字看不清。垫一层底色保证对比度。
+        .background(Color(nsColor: .windowBackgroundColor).opacity(0.6),
+                    in: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
     }
 
     private var footer: some View {
