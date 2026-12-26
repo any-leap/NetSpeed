@@ -12,6 +12,42 @@ enum ProcessTerminator {
     }
 }
 
+/// 用管理员权限结束其他用户的进程。输密码可能花很久，期间 PID 可能已换主，
+/// 所以由提权后的 shell 在 kill 前一刻再核对启动时间。
+enum PrivilegedKill {
+    /// 进程不存在时返回 nil。
+    static func startStamp(pid: Int) -> String? {
+        let process = Process()
+        let pipe = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", stampCommand(pid: pid)]
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch { return nil }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        let stamp = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .newlines)
+        return stamp.isEmpty ? nil : stamp
+    }
+
+    static func command(pid: Int, startStamp: String) -> String {
+        "[ \"$(\(stampCommand(pid: pid)))\" = '\(startStamp)' ] && /bin/kill \(pid)"
+    }
+
+    static func run(pid: Int, startStamp: String) {
+        let escaped = command(pid: pid, startStamp: startStamp)
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        var error: NSDictionary?
+        NSAppleScript(source: "do shell script \"\(escaped)\" with administrator privileges")?
+            .executeAndReturnError(&error)
+    }
+
+    private static func stampCommand(pid: Int) -> String {
+        "LC_ALL=C TZ=UTC /bin/ps -o lstart= -p \(pid)"
+    }
+}
+
 final class MemoryAlertModel: ObservableObject {
     enum RowState { case running, quitting, unresponsive, ended, denied }
 

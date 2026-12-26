@@ -13,7 +13,10 @@ final class PanelModel: ObservableObject {
     struct PendingKill: Equatable {
         let pid: Int
         let name: String
+        /// 其他用户（通常是 root）的进程读不到，为 nil。
         let identity: ProcessIdentity?
+        /// `ps` 报的启动时间，任何用户的进程都读得到；提权 kill 前靠它复核。
+        let startStamp: String?
     }
 
     let net: NetMonitor
@@ -85,7 +88,8 @@ final class PanelModel: ObservableObject {
     // MARK: - 进程
 
     func requestKill(pid: Int, name: String) {
-        pendingKill = PendingKill(pid: pid, name: name, identity: ProcessLister.identity(pid: pid))
+        pendingKill = PendingKill(pid: pid, name: name, identity: ProcessLister.identity(pid: pid),
+                                  startStamp: PrivilegedKill.startStamp(pid: pid))
     }
 
     func cancelKill() { pendingKill = nil }
@@ -93,12 +97,10 @@ final class PanelModel: ObservableObject {
     func confirmKill() {
         guard let target = pendingKill else { return }
         pendingKill = nil
-        // 读不到身份的是其他用户（通常是 root）的进程，只能走管理员授权。
         let outcome = target.identity.map { ProcessTerminator.terminate($0, force: false) } ?? .denied
-        if outcome == .denied {
-            var error: NSDictionary?
-            NSAppleScript(source: "do shell script \"kill \(target.pid)\" with administrator privileges")?
-                .executeAndReturnError(&error)
+        // 没有启动时间说明点 ✕ 时进程就已经退出，不能拿这个 PID 去提权。
+        if outcome == .denied, let stamp = target.startStamp {
+            PrivilegedKill.run(pid: target.pid, startStamp: stamp)
         }
         sync()
     }
