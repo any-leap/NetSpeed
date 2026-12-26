@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Redesign the dropdown as a panel. Mainland and overseas latency share one chart and scale; download and upload are mirrored around one axis; CPU, memory, traffic and watched processes are tabs instead of one long list. Quitting a process now asks for confirmation in place. Memory breakdown and quota totals moved to tooltips.
 - Add **memory alerts**: a window that stays on screen until dismissed, listing the biggest processes with their PID, size and a Quit button. It appears as soon as a single process exceeds physical RAM, when swap in use stays above a threshold for one minute (default: half of physical RAM, adjustable in Settings), or when kernel memory pressure turns critical. The alert names the biggest memory users, merged by program name and measured by footprint, so many instances of one program that have been swapped out are no longer hidden. It repeats every 30 minutes until swap eases.
 - CPU alerts are now silent and wait for 5 minutes of sustained load by default (was 30 seconds), so routine builds no longer drown out memory alerts. A duration already changed in Settings is kept.
 - Show swap usage and kernel memory pressure in the Memory section of the menu.

@@ -26,7 +26,7 @@ Ad-hoc codesigning is part of `make build`. Do not skip it — unsigned binaries
 
 ```
 Sources/NetSpeed/
-├── App.swift              # StatusBarController (god class, slated to split)
+├── App.swift              # StatusBarController: wires monitors to the panel, draws the menu bar label
 ├── Info.plist             # embedded via Package.swift linkerSettings
 ├── NetMonitor.swift       # network speed (2s poll via getifaddrs)
 ├── CPUMonitor.swift       # CPU + top processes (subprocess `top`)
@@ -34,9 +34,11 @@ Sources/NetSpeed/
 ├── TrafficMonitor.swift   # per-process traffic (subprocess `nettop`)
 ├── VPNMonitor.swift       # OpenVPN status + launch/kill via AppleScript
 ├── LatencyMonitor.swift   # dual latency charts (HTTP HEAD + metrics)
-├── ChartView.swift        # network up/down chart
-├── LatencyChartView.swift # single-line chart with nil-gap rendering
-├── TrafficRankView.swift  # two-column Live / Cumulative process traffic
+├── Panel/
+│   ├── PanelController.swift  # status item click → floating panel (open/close/resize)
+│   ├── PanelModel.swift       # monitors → view snapshot, plus all user actions
+│   ├── PanelView.swift        # SwiftUI sections
+│   └── PanelCharts.swift      # Swift Charts: dual latency + mirrored throughput
 └── Strings.swift          # isChinese ? "中文" : "English" pattern
 ```
 
@@ -45,11 +47,11 @@ Sources/NetSpeed/
 ### Info.plist embedding
 `LSUIElement=true` is required to keep NetSpeed out of the Dock and Cmd+Tab. It lives in `Sources/NetSpeed/Info.plist` and is linker-embedded into the `__TEXT.__info_plist` section via `Package.swift`'s `unsafeFlags`. SPM executables have no native Info.plist support; this is the canonical workaround.
 
-### Menu live refresh
-`rebuildMenu()` destroys and recreates all menu items — expensive and causes flicker. To avoid rebuilding every 2s, `refreshLiveViews()` mutates view data in place and relies on `currentStructureSignature()` to detect *structural* changes (e.g., a process appeared or disappeared from a top-N list). **When you add a new conditional menu section, extend the signature** or the menu will silently go stale until the next user click.
+### Panel live refresh
+The dropdown is an `NSPanel` hosting SwiftUI, not an `NSMenu`. `PanelModel.sync()` re-samples (scans all processes) and runs only while the panel is open; `redraw()` only repaints. Process lists freeze while a kill confirmation is pending. Resize the window outside the layout pass (`DispatchQueue.main.async`), or the content keeps its old layout.
 
 ### Timer run-loop modes
-All timers that must fire while a menu is open **must** be added via `RunLoop.main.add(t, forMode: .common)`. `Timer.scheduledTimer(...)` uses `.default` which blocks during NSMenu tracking — latency charts would freeze every time the user opens the menu. `LatencyMonitor.start()` and `NetMonitor.init` get this right; new timers must too.
+All timers that must fire while the panel is open **must** be added via `RunLoop.main.add(t, forMode: .common)`. `Timer.scheduledTimer(...)` uses `.default`, which stalls during event tracking (scrolling, dragging a slider). `LatencyMonitor.start()` and `NetMonitor.init` get this right; new timers must too.
 
 ### Clash TUN considerations
 - ICMP ping is hijacked in TUN mode — do not use for latency.
@@ -73,7 +75,7 @@ Do not start reverting commits based on "icon gone" alone. We learned this the h
 - Chinese comments are fine and common; the codebase is bilingual.
 - Prefer `private(set)` + `var onUpdate: (() -> Void)?` callback pattern for monitors (see existing monitors).
 - UI state reads must be main-threaded. `LatencyMonitor`'s `group.notify(queue: .main)` pattern is the correct way to hop back after work on a utility queue.
-- YAGNI: don't generalize `ChartView` / `LatencyChartView` until there's a third chart type.
+- Panel color is reserved for telling the two latency routes apart and for states that need attention; everything else stays neutral.
 
 ## Roadmap (ordered by PR)
 

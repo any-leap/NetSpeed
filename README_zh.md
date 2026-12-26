@@ -32,9 +32,9 @@ NetSpeed 用 Apple 官方的 `URLSessionTaskMetrics`（`responseEndDate − requ
 - 📊 **定宽速度** —— 菜单栏 `↑ 上行 / ↓ 下行`，不跳动
 - 🌏 **双延迟曲线** —— 大陆（Baidu/Taobao/QQ）+ 海外（gstatic `/generate_204`、Cloudflare、GitHub），5 分钟滚动窗口
 - 🏆 **按进程流量排行** —— 实时 + 累计双栏，随时重置
-- 🖥 **CPU / 内存** —— 各 Top 5 进程，菜单里可直接 kill
+- 🖥 **CPU / 内存** —— 各 Top 5 进程，面板里可直接结束
 - 🚨 **CPU Guard 守护** —— 进程持续高 CPU 自动通知；监控关键进程（如 `bird`）崩溃时告警
-- 🔐 **OpenVPN 控制** —— 菜单里连 / 断（配置过才显示）
+- 🔐 **OpenVPN 控制** —— 面板里连 / 断（配置过才显示）
 - 🌍 **双语界面** —— 根据系统语言自动切换中/英
 - 💧 **极低占用** —— 内存约 15 MB，空载 CPU <0.5%，延迟探测每天约 30 MB 流量
 

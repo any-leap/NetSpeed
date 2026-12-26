@@ -1,130 +1,68 @@
 import AppKit
 
-class StatusBarController: NSObject, NSMenuDelegate {
-    private var statusItem: NSStatusItem
-    private var netMonitor: NetMonitor
-    private var cpuMonitor: CPUMonitor
-    private var trafficMonitor: TrafficMonitor
-    private var memMonitor: MemoryMonitor
+final class StatusBarController: NSObject {
+    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private let netMonitor = NetMonitor()
+    private let cpuMonitor = CPUMonitor()
     private let memoryGuard = MemoryGuard()
     private let memoryAlertPanel = MemoryAlertPanelController()
-    private var vpnMonitor: VPNMonitor
-    private var latencyMonitorCN: LatencyMonitor
-    private var latencyMonitorIntl: LatencyMonitor
+    private let vpnMonitor = VPNMonitor()
+    private let latencyMonitorCN: LatencyMonitor
+    private let latencyMonitorIntl: LatencyMonitor
+    private let quotaMonitor = QuotaMonitor()
     private let notifier = NotificationHelper()
-    private var vpnController: VPNController!
-    private var actions: MenuActions!
-    private var quitSection: QuitSection!
-    private var latencyChartCNSection: LatencyChartSection!
-    private var latencyChartIntlSection: LatencyChartSection!
-    private var menu: NSMenu
+    private let vpnController: VPNController
+    private let model: PanelModel
+    private let panel: PanelController
     private var guardTimer: Timer?
     private var prefsObserver: NSObjectProtocol?
-    private var menuIsOpen = false
-    private var networkChartSection: NetworkChartSection!
-    private var watchedSection: WatchedProcessesSection!
-    private var vpnSection: VPNSection!
-    private var trafficRankSection: TrafficRankSection!
-    private var memorySection: MemorySection!
-    private var cpuSection: CPUSection!
-    private var abnormalSection: AbnormalProcessesSection!
-    private var alertsSection: RecentAlertsSection!
-    private let caffeineMonitor = CaffeineMonitor()
-    private var quotaMonitor = QuotaMonitor()
-    private var quotaSection: QuotaSection!
-    private var menuBuilder: MenuBuilder!
-    private var savedSignature: String = ""
 
     override init() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        netMonitor = NetMonitor()
-        cpuMonitor = CPUMonitor()
-        trafficMonitor = TrafficMonitor()
-        memMonitor = MemoryMonitor()
-        vpnMonitor = VPNMonitor()
         let prefs = Preferences.shared
         latencyMonitorCN = LatencyMonitor(name: "mainland", targets: prefs.latencyTargetsCN)
         latencyMonitorIntl = LatencyMonitor(name: "overseas", targets: prefs.latencyTargetsIntl)
-        menu = NSMenu()
+        vpnController = VPNController(monitor: vpnMonitor, notifier: notifier)
+        model = PanelModel(
+            net: netMonitor, cpu: cpuMonitor, memory: MemoryMonitor(), traffic: TrafficMonitor(),
+            mainland: latencyMonitorCN, overseas: latencyMonitorIntl, vpn: vpnMonitor,
+            vpnController: vpnController, quota: quotaMonitor, caffeine: CaffeineMonitor()
+        )
+        panel = PanelController(statusItem: statusItem, model: model)
 
         super.init()
 
-        vpnController = VPNController(monitor: vpnMonitor, notifier: notifier)
-        vpnController.onToggleCompleted = { [weak self] in
-            self?.rebuildMenu()
+        model.isVisible = { [weak self] in self?.panel.isOpen ?? false }
+        let redraw: () -> Void = { [weak self] in self?.model.redraw() }
+        vpnController.onToggleCompleted = redraw
+        latencyMonitorCN.onUpdate = redraw
+        latencyMonitorIntl.onUpdate = redraw
+        quotaMonitor.onUpdate = redraw
+
+        panel.onOpen = { [weak self] in
+            guard let self else { return }
+            self.latencyMonitorCN.setFastPolling(true)
+            self.latencyMonitorIntl.setFastPolling(true)
+            self.model.sync()
+        }
+        panel.onClose = { [weak self] in
+            guard let self else { return }
+            self.latencyMonitorCN.setFastPolling(false)
+            self.latencyMonitorIntl.setFastPolling(false)
+            self.model.panelDidClose()
         }
 
-        actions = MenuActions(
-            cpuMonitor: cpuMonitor,
-            trafficMonitor: trafficMonitor,
-            vpnController: vpnController
-        )
-        actions.onNeedsRebuild = { [weak self] in self?.rebuildMenu() }
-
-        quitSection = QuitSection(actions: actions)
-
-        latencyChartCNSection = LatencyChartSection(
-            monitor: latencyMonitorCN,
-            title: L10n.latencyMainland,
-            lineColor: .systemCyan
-        )
-        latencyChartIntlSection = LatencyChartSection(
-            monitor: latencyMonitorIntl,
-            title: L10n.latencyOverseas,
-            lineColor: .systemPurple
-        )
-        networkChartSection = NetworkChartSection(monitor: netMonitor)
-        watchedSection = WatchedProcessesSection(cpuMonitor: cpuMonitor, actions: actions)
-        vpnSection = VPNSection(monitor: vpnMonitor, vpnController: vpnController, actions: actions)
-        trafficRankSection = TrafficRankSection(trafficMonitor: trafficMonitor, actions: actions)
-        memorySection = MemorySection(memMonitor: memMonitor, actions: actions)
-        cpuSection = CPUSection(cpuMonitor: cpuMonitor, actions: actions)
-        abnormalSection = AbnormalProcessesSection(cpuMonitor: cpuMonitor, actions: actions)
-        alertsSection = RecentAlertsSection(cpuMonitor: cpuMonitor)
-        quotaSection = QuotaSection(monitor: quotaMonitor)
-
-        menuBuilder = MenuBuilder(menu: menu, sections: [
-            latencyChartCNSection,
-            latencyChartIntlSection,
-            networkChartSection,
-            watchedSection,
-            vpnSection,
-            quotaSection,
-            CaffeineSection(monitor: caffeineMonitor),
-            trafficRankSection,
-            memorySection,
-            cpuSection,
-            abnormalSection,
-            alertsSection,
-            quitSection,
-        ])
-
-        let latencyRefresh: () -> Void = { [weak self] in
-            guard let self = self else { return }
-            if self.menuIsOpen { self.refreshLiveViews() }
-        }
-        latencyMonitorCN.onUpdate = latencyRefresh
-        latencyMonitorIntl.onUpdate = latencyRefresh
         latencyMonitorCN.start()
         latencyMonitorIntl.start()
-
-        quotaMonitor.onUpdate = { [weak self] in
-            guard let self = self else { return }
-            if self.menuIsOpen { self.refreshLiveViews() }
-        }
         quotaMonitor.start()
 
         // 设置窗口改了测速地址 → 下一轮起用新地址。CPU 相关设置由 CPUMonitor 每次直接读取。
         prefsObserver = NotificationCenter.default.addObserver(
             forName: Preferences.didChange, object: nil, queue: .main
         ) { [weak self] _ in
-            guard let self = self else { return }
+            guard let self else { return }
             self.latencyMonitorCN.setTargets(prefs.latencyTargetsCN)
             self.latencyMonitorIntl.setTargets(prefs.latencyTargetsIntl)
         }
-
-        menu.delegate = self
-        statusItem.menu = menu
 
         vpnMonitor.onDisconnect = { [weak self] in
             self?.notifier.send(
@@ -134,16 +72,11 @@ class StatusBarController: NSObject, NSMenuDelegate {
         }
 
         netMonitor.onChange = { [weak self] in
-            guard let self = self else { return }
+            guard let self else { return }
             self.vpnMonitor.update()
-            self.caffeineMonitor.update()
             self.updateLabel()
-            // CPU/内存排行要遍历全部进程，只有菜单里看得到，菜单关着就不扫（CPU 异常告警有自己的 10 秒扫描）。
-            if self.menuIsOpen {
-                self.cpuMonitor.update()
-                self.memMonitor.update()
-                self.refreshLiveViews()
-            }
+            // CPU/内存/流量排行要遍历全部进程，只有面板里看得到，面板关着就不扫（CPU 异常告警有自己的 10 秒扫描）。
+            if self.panel.isOpen { self.model.sync() }
         }
 
         memoryGuard.onAlert = { [weak self] alert in
@@ -203,39 +136,6 @@ class StatusBarController: NSObject, NSMenuDelegate {
         button.title = ""
     }
 
-    // MARK: - Dropdown Menu
-
-    func menuWillOpen(_ menu: NSMenu) {
-        menuIsOpen = true
-        caffeineMonitor.update()
-        cpuMonitor.update()
-        memMonitor.update()
-        latencyMonitorCN.setFastPolling(true)
-        latencyMonitorIntl.setFastPolling(true)
-        trafficMonitor.update()
-        rebuildMenu()
-    }
-
-    func menuDidClose(_ menu: NSMenu) {
-        menuIsOpen = false
-        latencyMonitorCN.setFastPolling(false)
-        latencyMonitorIntl.setFastPolling(false)
-    }
-
-    private func refreshLiveViews() {
-        trafficMonitor.update()
-        if menuBuilder.structureSignature != savedSignature {
-            rebuildMenu()
-            return
-        }
-        menuBuilder.refresh()
-    }
-
-    private func rebuildMenu() {
-        savedSignature = menuBuilder.structureSignature
-        menuBuilder.rebuild()
-    }
-
     deinit {
         guardTimer?.invalidate()
         if let prefsObserver { NotificationCenter.default.removeObserver(prefsObserver) }
@@ -286,7 +186,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
 // 纯 AppKit 入口，不用 SwiftUI App：SwiftUI 的 App 至少要一个 Scene，之前塞的空
 // `Settings { EmptyView() }` 会被系统窗口恢复在开机/登录时弹出一个空白
-// "NetSpeed Settings" 窗口。设置窗口改由菜单「设置…」按需创建，见 SettingsWindow.swift。
+// "NetSpeed Settings" 窗口。设置窗口改由面板「设置…」按需创建，见 SettingsWindow.swift。
 @main
 enum NetSpeedMain {
     static func main() {

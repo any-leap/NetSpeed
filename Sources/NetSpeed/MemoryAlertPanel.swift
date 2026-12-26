@@ -114,7 +114,7 @@ final class MemoryAlertPanelController {
 }
 
 /// 面板平时不是 key window，默认第一下点击只会激活它；这里让按钮一点就生效。
-private final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 

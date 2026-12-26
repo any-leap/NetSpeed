@@ -32,9 +32,9 @@ If either spikes, you know exactly which link is broken.
 - 📊 **Fixed-width speed** — `↑ up / ↓ down` in the menu bar, no layout jumpy
 - 🌏 **Dual latency charts** — Mainland (Baidu/Taobao/QQ) + Overseas (gstatic `/generate_204`, Cloudflare, GitHub), 5-min rolling window
 - 🏆 **Per-process traffic** — Live + Cumulative ranked columns, reset anytime
-- 🖥 **CPU & Memory** — top-5 processes each, kill from submenu
+- 🖥 **CPU & Memory** — top-5 processes each, quit one from the panel
 - 🚨 **CPU Guard** — notifies you when a process sustains high CPU; watches critical processes (e.g. `bird`) and alerts if they crash
-- 🔐 **OpenVPN control** — connect / disconnect from menu (optional, only shown once configured)
+- 🔐 **OpenVPN control** — connect / disconnect from the panel (optional, only shown once configured)
 - 🌍 **Bilingual UI** — auto-switch between 中文 and English based on system language
 - 💧 **Minimal footprint** — ~15 MB RAM, <0.5% CPU idle, ~30 MB/day network for all latency probes
 

@@ -26,7 +26,7 @@ final class ProcessLister {
     /// 两次真实采样之间的最小间隔。
     ///
     /// `topProcesses` 有多个调用点、频率各不相同（`update()` 2s、`guardCheck()` 10s、
-    /// 菜单打开时 `WatchedProcessesSection.structureSignature` 每 2s 各一次）。它们共用
+    /// 面板打开时 `PanelModel.sync()` 每 2s 再读一次关注进程）。它们共用
     /// 同一份 `prevSamples`，若不做节流，后一次调用会把前一次刚写入的 baseline 冲掉，
     /// 采样窗口缩到几毫秒 → %CPU 剧烈跳动。窗口内的重复调用直接复用上次结果。
     private static let minSampleInterval: TimeInterval = 1.0
@@ -115,6 +115,11 @@ final class ProcessLister {
     /// 这个进程（而不是复用了同一 PID 的另一个进程）是否还在。
     static func isAlive(_ identity: ProcessIdentity) -> Bool {
         memoryUsage(pid: pid_t(identity.pid))?.startTime == identity.startTime
+    }
+
+    /// 读不到（其他用户的进程，或已退出）返回 nil。
+    static func identity(pid: Int) -> ProcessIdentity? {
+        memoryUsage(pid: pid_t(pid)).map { ProcessIdentity(pid: pid, startTime: $0.startTime) }
     }
 
     /// 按进程名合并后的 footprint 排行，供内存告警点名大户。
